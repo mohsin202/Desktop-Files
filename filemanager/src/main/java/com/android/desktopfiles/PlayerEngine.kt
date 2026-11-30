@@ -91,6 +91,8 @@ object PlayerEngine {
     var index = -1; private set
     var shuffle = false
     var repeat = 0                 // 0 off, 1 this one, 2 all
+    var autoplay = false           // on: the next video starts by itself when one ends (repeat then has only off / one)
+    private var pick = -1          // the random next video while shuffle is on, fixed so the swipe preview shows the one that will play
     var speed = 1f; private set
     var audioOnly = false
     var prepared = false; private set
@@ -127,7 +129,7 @@ object PlayerEngine {
         if (i !in items.indices) return
         saveNow()
         release(false)
-        index = i
+        index = i; pick = -1
         SubState.clear()
         val it = items[i]
         it.path?.let { p -> findSubtitle(p) }
@@ -161,25 +163,40 @@ object PlayerEngine {
         val c = app
         current?.let { if (c != null) Store.setStr(c, "pos:" + it.key, "0") }
         if (repeat == 1) return
-        if (hasNext() || repeat == 2) next(true) else each { onState() }
+        if (autoplay) { if (hasNext()) next(true) else each { onState() } }
+        else if (repeat == 2) next(true) else each { onState() }
     }
 
     fun hasNext() = shuffle && items.size > 1 || index < items.size - 1
     fun hasPrev() = history.isNotEmpty() || index > 0
 
+    /** The video that "next" (true) or "previous" (false) would play, or -1 at the end / start of the list. */
+    fun peekIndex(nextOne: Boolean): Int {
+        if (items.isEmpty()) return -1
+        if (nextOne) {
+            if (shuffle && items.size > 1) {
+                if (pick < 0 || pick == index || pick >= items.size) { var r: Int; do { r = (Math.random() * items.size).toInt() } while (r == index); pick = r }
+                return pick
+            }
+            return if (index < items.size - 1) index + 1 else -1
+        }
+        return if (history.isNotEmpty()) history[history.size - 1] else if (index > 0) index - 1 else -1
+    }
+
     fun next(auto: Boolean = false) {
         if (items.isEmpty()) return
+        val n = peekIndex(true).let { if (it < 0) 0 else it }     // only the automatic repeat-all turn wraps round
         history.add(index)
         if (history.size > 200) history.removeAt(0)
-        val n = if (shuffle && items.size > 1) { var r: Int; do { r = (Math.random() * items.size).toInt() } while (r == index); r }
-                else if (index < items.size - 1) index + 1 else 0
         play(n)
     }
 
     fun prev(force: Boolean = false) {
         if (items.isEmpty()) return
         if (!force && position > 3000) { seekTo(0); return }
-        val n = if (history.isNotEmpty()) history.removeAt(history.size - 1) else if (index > 0) index - 1 else items.size - 1
+        val n = peekIndex(false)
+        if (n < 0) { seekTo(0); return }
+        if (history.isNotEmpty()) history.removeAt(history.size - 1)
         play(n)
     }
 

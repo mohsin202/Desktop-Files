@@ -55,7 +55,7 @@ class PlayerIcon(private val kind: String, private val color: Int, private val s
     override fun draw(c: Canvas) {
         val own = when (kind) {
             "shuffle", "repeat_all", "repeat_off", "repeat_one", "rew10", "fwd10", "fit_best", "fit_stretch", "fit_crop", "fit_100",
-            "playlist", "note", "handle", "plus", "minus", "bright", "volume", "check", "pause_f", "play_f", "reset", "rot", "rot_lock" -> true
+            "playlist", "note", "handle", "plus", "minus", "bright", "volume", "check", "autoplay", "pause_f", "play_f", "reset", "rot", "rot_lock" -> true
             else -> false
         }
         if (!own) { inner.draw(c); return }
@@ -93,6 +93,11 @@ class PlayerIcon(private val kind: String, private val color: Int, private val s
             "handle" -> { line(c, 5f, 9f, 19f, 9f); line(c, 5f, 15f, 19f, 15f) }
             "plus" -> { line(c, 5f, 12f, 19f, 12f); line(c, 12f, 5f, 12f, 19f) }
             "minus" -> line(c, 5f, 12f, 19f, 12f)
+            "autoplay" -> {
+                c.drawArc(RectF(3f, 3f, 21f, 21f), 100f, 300f, false, stroke)
+                arrow(c, 18.9f, 17.8f, -0.64f, 0.77f)
+                val t = Path(); t.moveTo(9.7f, 8.4f); t.lineTo(9.7f, 15.6f); t.lineTo(15.7f, 12f); t.close(); c.drawPath(t, stroke)
+            }
             "check" -> { val p = Path(); p.moveTo(5f, 12.5f); p.lineTo(10f, 17.5f); p.lineTo(19f, 7f); c.drawPath(p, stroke) }
             "pause_f" -> { c.drawRoundRect(6f, 4.5f, 10.5f, 19.5f, 1.4f, 1.4f, fillP); c.drawRoundRect(13.5f, 4.5f, 18f, 19.5f, 1.4f, 1.4f, fillP) }
             "play_f" -> { val t = Path(); t.moveTo(7f, 4.5f); t.lineTo(7f, 19.5f); t.lineTo(19.5f, 12f); t.close(); c.drawPath(t, fillP) }

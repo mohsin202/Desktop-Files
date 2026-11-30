@@ -164,7 +164,8 @@ class FilePage(private val host: Host, private val loc: Loc, private val pane: I
         row.addView(Ui.text(c, r.header!!, 14f, p.sub, true).atStart(), LinearLayout.LayoutParams(0, WRAP, 1f))
         val members = items.filter { gKey(it).second == r.header }
         val all = members.isNotEmpty() && members.all { it.absolutePath in sel }
-        val ck = Ui.text(c, "✓", 13f, if (all) 0xFFFFFFFF.toInt() else p.sub, true, false); ck.gravity = Gravity.CENTER
+        val ck = ImageView(c); ck.scaleType = ImageView.ScaleType.CENTER
+        ck.setImageDrawable(PlayerIcon("check", if (all) 0xFFFFFFFF.toInt() else p.sub, c.dp(16)))
         ck.background = if (all) Ui.rounded(p.accent, c.dpf(12f)) else Ui.rounded(0, c.dpf(12f), p.sub, c.dp(1))
         ck.isClickable = true
         ck.setOnClickListener { for (f in members) if (all) sel.remove(f.absolutePath) else sel.add(f.absolutePath); changed() }

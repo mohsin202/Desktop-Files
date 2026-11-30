@@ -71,6 +71,13 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
     private lateinit var fitBtn: ImageView
     private lateinit var repeatBtn: ImageView
     private lateinit var shuffleBtn: ImageView
+    private lateinit var autoBtn: ImageView
+    private lateinit var nextBtn: ImageView
+    private lateinit var peek: FrameLayout
+    private lateinit var peekImg: ImageView
+    private lateinit var peekSpin: android.widget.ProgressBar
+    private var peekIdx = -1; private var peekDir = 0; private var peekHold = false
+    private val peekCache = LinkedHashMap<String, android.graphics.Bitmap>()
     private lateinit var headBtn: ImageView
     private lateinit var rotBtn: ImageView
     private lateinit var speedBtn: TextView
@@ -110,6 +117,8 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
         window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
         if (Build.VERSION.SDK_INT >= 28) { val lp = window.attributes; lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES; window.attributes = lp }
         p = Ui.pal(this)
+        e.autoplay = Store.str(this, "autoplay", "0") == "1"
+        if (e.autoplay && e.repeat == 2) e.changeRepeat(0)
         buildUi()
         if (!openFrom(intent)) { toast("Could not open this file"); finish(); return }
         e.listeners.add(this)
@@ -214,6 +223,16 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
         cover.addView(cv, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(cover, FrameLayout.LayoutParams(MATCH, MATCH))
 
+        // the neighbouring video, shown (as its first picture) beside the one playing while a page is dragged
+        peek = FrameLayout(this); peek.setBackgroundColor(Color.BLACK); peek.visibility = View.GONE
+        peekImg = ImageView(this); peekImg.scaleType = ImageView.ScaleType.FIT_CENTER
+        peek.addView(peekImg, FrameLayout.LayoutParams(MATCH, MATCH))
+        // until its picture is ready the neighbour shows the same loading circle as a video that is opening
+        peekSpin = android.widget.ProgressBar(this); peekSpin.isIndeterminate = true; peekSpin.visibility = View.GONE
+        peekSpin.indeterminateTintList = android.content.res.ColorStateList.valueOf(0xFFDDDDDD.toInt())
+        peek.addView(peekSpin, FrameLayout.LayoutParams(dp(40), dp(40)).also { it.gravity = Gravity.CENTER })
+        root.addView(peek, FrameLayout.LayoutParams(MATCH, MATCH))
+
         subView = TextView(this); subView.setTextColor(Color.WHITE); subView.textSize = 17f; subView.gravity = Gravity.CENTER
         subView.setShadowLayer(5f, 0f, 0f, Color.BLACK)
         root.addView(subView, FrameLayout.LayoutParams(MATCH, WRAP).also { it.gravity = Gravity.BOTTOM })
@@ -267,11 +286,11 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
         // centre: ten seconds back, previous, play / pause, next, ten seconds on
         val mid = LinearLayout(this); mid.orientation = LinearLayout.HORIZONTAL; mid.gravity = Gravity.CENTER; mid.layoutDirection = View.LAYOUT_DIRECTION_LTR
         mid.addView(btn("rew10", 56, 32) { e.skip(-10) })
-        mid.addView(btn("prev", 56, 28) { if (e.items.size > 1) { if (e.position > 3000) e.prev() else pageSwitch(-nextDir()) } else e.seekTo(0) })
+        mid.addView(btn("prev", 56, 28) { if (e.items.size > 1) { if (e.position > 3000 || !e.hasPrev()) e.seekTo(0) else pageSwitch(-nextDir()) } else e.seekTo(0) })
         playBtn = ImageView(this); playBtn.scaleType = ImageView.ScaleType.CENTER; playBtn.isClickable = true
         playBtn.background = Ui.rounded(0xFFEDEDED.toInt(), dpf(40f)); playBtn.foreground = hoverBg(this, 0f, true); playBtn.setOnClickListener { e.toggle(); poke() }
         mid.addView(playBtn, LinearLayout.LayoutParams(dp(68), dp(68)).also { it.setMargins(dp(8), 0, dp(8), 0) })
-        mid.addView(btn("next", 56, 28) { if (e.items.size > 1) pageSwitch(nextDir()) })
+        nextBtn = btn("next", 56, 28) { if (e.items.size > 1) pageSwitch(nextDir()) }; mid.addView(nextBtn)
         mid.addView(btn("fwd10", 56, 32) { e.skip(10) })
         controls.addView(mid, FrameLayout.LayoutParams(WRAP, WRAP).also { it.gravity = Gravity.CENTER })
 
@@ -294,7 +313,8 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
         if (Build.VERSION.SDK_INT >= 26) row.addView(btn("pip") { enterPip() })
         fitBtn = btn("fit_best") { cycleFit() }; row.addView(fitBtn)
         headBtn = btn("headset") { toggleAudioOnly() }; row.addView(headBtn)
-        repeatBtn = btn("repeat_off") { e.changeRepeat((e.repeat + 1) % 3); refreshAll() }; row.addView(repeatBtn)
+        autoBtn = btn("autoplay") { setAutoplay(!e.autoplay); refreshAll() }; row.addView(autoBtn)
+        repeatBtn = btn("repeat_off") { e.changeRepeat((e.repeat + 1) % (if (e.autoplay) 2 else 3)); refreshAll() }; row.addView(repeatBtn)
         shuffleBtn = btn("shuffle") { e.shuffle = !e.shuffle; refreshAll() }; row.addView(shuffleBtn)
         bottom.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
         controls.addView(bottom, FrameLayout.LayoutParams(MATCH, WRAP).also { it.gravity = Gravity.BOTTOM })
@@ -419,6 +439,8 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
         fitBtn.setImageDrawable(icon(when (aspect.mode) { AspectBox.Mode.BEST -> "fit_best"; AspectBox.Mode.STRETCH -> "fit_stretch"; AspectBox.Mode.CROP -> "fit_crop"; AspectBox.Mode.ORIGINAL -> "fit_100" }))
         val on = lighten(p.accent, 0.5f)
         repeatBtn.setImageDrawable(PlayerIcon(when (e.repeat) { 1 -> "repeat_one"; 2 -> "repeat_all"; else -> "repeat_off" }, if (e.repeat == 0) Color.WHITE else on, dp(24)))
+        autoBtn.setImageDrawable(PlayerIcon("autoplay", if (e.autoplay) on else Color.WHITE, dp(24)))
+        nextBtn.alpha = if (e.items.size < 2 || e.hasNext()) 1f else 0.35f
         shuffleBtn.setImageDrawable(PlayerIcon("shuffle", if (e.shuffle) on else Color.WHITE, dp(24)))
         headBtn.setImageDrawable(PlayerIcon("headset", if (e.audioOnly) on else Color.WHITE, dp(24)))
         lockBtn.setImageDrawable(icon("unlock"))
@@ -434,10 +456,14 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
         aspect.setVideoSize(0, 0); aspect.visibility = View.INVISIBLE; seek.progress = 0; seek.max = 1; timeView.text = "00:00 / 00:00"; subView.text = ""; refreshAll()
         if (panel.isOpen && openKind == "playlist") (openBody?.tag as? Runnable)?.run()
     }
-    override fun onPrepared() { seek.max = e.duration; refreshAll() }
+    override fun onPrepared() {
+        seek.max = e.duration; refreshAll()
+        if (peekHold) { handler.removeCallbacks(releasePeek); handler.postDelayed(releasePeek, 140) }
+        prefetchNeighbours()
+    }
     override fun onState() { if (e.items.isEmpty()) { finish(); return }; refreshAll() }
     override fun onVideoSize(w: Int, h: Int) { aspect.setVideoSize(w, h); refreshAll() }
-    override fun onError(msg: String) { toast(msg) }
+    override fun onError(msg: String) { toast(msg); if (peekHold) hidePeek() }
     override fun onList() { if (e.items.isEmpty()) finish() }
 
     private fun startTicker() {
@@ -492,7 +518,11 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
                 if (dragAxis == 2) {
                     if (e.items.size < 2 || pageBusy) return false
                     if (!pageDrag) { pageDrag = true; pageAnim?.removeAllListeners(); pageAnim?.cancel(); poke() }
-                    setPageX(e2.x - e1.x)
+                    val x = e2.x - e1.x
+                    val dir = if (x < 0) -1 else 1
+                    val goNext = dir == nextDir()
+                    if (if (goNext) e.hasNext() else e.hasPrev()) { showPeek(goNext, dir); setPageX(x) }
+                    else { hidePeek(); setPageX(x * 0.25f) }      // first / last video: the page only stretches a little and comes back
                     return true
                 }
                 val frac = dy / root.height.toFloat() * 1.3f
@@ -524,7 +554,7 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
                 pageDrag = false
                 if (!pageBusy) {
                     if (abs(pageX) > root.width * 0.3f) pageSwitch(if (pageX < 0) -1 else 1)
-                    else animPage(0f, 180) {}
+                    else animPage(0f, 180) { if (!peekHold) hidePeek() }
                 }
             }
             true
@@ -536,6 +566,56 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
     private fun setPageX(x: Float) {
         pageX = x
         aspect.translationX = x; cover.translationX = x; subView.translationX = x; controlsLayer.translationX = x
+        if (peek.visibility == View.VISIBLE && !peekHold) peek.translationX = x - peekDir * root.width
+    }
+
+    // ---- the neighbour shown beside the page while it is dragged
+
+    private fun showPeek(goNext: Boolean, dir: Int) {
+        val idx = e.peekIndex(goNext)
+        if (idx < 0) { hidePeek(); return }
+        if (peek.visibility == View.VISIBLE && peekIdx == idx && peekDir == dir) return
+        handler.removeCallbacks(releasePeek)
+        peekIdx = idx; peekDir = dir; peekHold = false
+        peek.visibility = View.VISIBLE; peek.translationX = pageX - dir * root.width
+        val it = e.items[idx]
+        val bmp = peekCache[it.key]
+        peekImg.setImageBitmap(bmp); peekSpin.visibility = if (bmp == null) View.VISIBLE else View.GONE
+        if (bmp == null) loadFrame(idx) { b -> if (peekIdx == idx && b != null) { peekImg.setImageBitmap(b); peekSpin.visibility = View.GONE } }
+    }
+
+    private fun hidePeek() { peek.visibility = View.GONE; peekIdx = -1; peekHold = false; peekImg.setImageDrawable(null) }
+
+    /** The first picture of a video, read in the background and kept for a few videos. */
+    private fun loadFrame(idx: Int, then: (android.graphics.Bitmap?) -> Unit) {
+        val it = e.items.getOrNull(idx) ?: return
+        peekCache[it.key]?.let { then(it); return }
+        Thread {
+            var b: android.graphics.Bitmap? = null
+            try {
+                val r = android.media.MediaMetadataRetriever()
+                if (it.path != null) r.setDataSource(it.path) else r.setDataSource(this, it.uri)
+                val at = (Store.str(this, "pos:" + it.key, "0").toLongOrNull() ?: 0L) * 1000
+                b = r.getFrameAtTime(at, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                r.release()
+                if (b != null && b.width > 720) b = android.graphics.Bitmap.createScaledBitmap(b, 720, (b.height * 720L / b.width).toInt().coerceAtLeast(1), true)
+            } catch (_: Throwable) {}
+            handler.post {
+                if (b != null) { peekCache[it.key] = b; while (peekCache.size > 6) peekCache.remove(peekCache.keys.first()) }
+                then(b)
+            }
+        }.start()
+    }
+
+    /** Get the neighbours' pictures ready before the finger is down, so the page that slides in is never empty. */
+    private fun prefetchNeighbours() {
+        for (n in booleanArrayOf(true, false)) { val i = e.peekIndex(n); if (i >= 0 && e.items.getOrNull(i)?.key !in peekCache) loadFrame(i) {} }
+    }
+
+    private fun setAutoplay(on: Boolean) {
+        e.autoplay = on
+        Store.setStr(this, "autoplay", if (on) "1" else "0")
+        if (on && e.repeat == 2) e.changeRepeat(0)       // "repeat all" has no meaning when every video already goes on to the next
     }
 
     private fun animPage(to: Float, ms: Long, end: () -> Unit) {
@@ -555,14 +635,23 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
     /** dir = -1: the old page leaves to the left; dir = 1: it leaves to the right. Which video follows depends on the language. */
     private fun pageSwitch(dir: Int) {
         if (pageBusy || e.items.size < 2) return
+        val goNext = dir == nextDir()
+        if (!(if (goNext) e.hasNext() else e.hasPrev())) { hidePeek(); animPage(0f, 180) {}; return }     // no video that way
         pageBusy = true
         val w = root.width.toFloat()
-        animPage(dir * w, 170) {
-            if (dir == nextDir()) e.next() else e.prev(true)
-            setPageX(-dir * w)
-            animPage(0f, 230) { pageBusy = false }
+        showPeek(goNext, dir)
+        animPage(dir * w, 190) {
+            // the neighbour is now exactly where the old page was: keep it on screen until the new video shows its first picture
+            peekHold = true; peek.translationX = 0f; peekSpin.visibility = View.GONE
+            if (goNext) e.next() else e.prev(true)
+            setPageX(0f)
+            controlsLayer.alpha = 0f; controlsLayer.animate().alpha(1f).setDuration(150).start()
+            handler.removeCallbacks(releasePeek); handler.postDelayed(releasePeek, 2500)
+            pageBusy = false
         }
     }
+
+    private val releasePeek = Runnable { hidePeek() }
 
     private fun seekTap(side: Int, now: Long) {
         armedSide = side; armedUntil = now + 700; armedTotal += 10
@@ -627,6 +716,15 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
 
     @Suppress("UNCHECKED_CAST")
     override fun dispatchKeyEvent(ev: KeyEvent): Boolean {
+        // the volume keys change the sound here, and only our own bar is shown (no second, system, panel)
+        if (ev.keyCode == KeyEvent.KEYCODE_VOLUME_UP || ev.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            if (ev.action == KeyEvent.ACTION_DOWN) {
+                val am = getSystemService(AUDIO_SERVICE) as AudioManager
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (ev.keyCode == KeyEvent.KEYCODE_VOLUME_UP) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0)
+                showSlider(true)
+            }
+            return true
+        }
         if (ev.action == KeyEvent.ACTION_DOWN && !locked) {
             val am = getSystemService(AUDIO_SERVICE) as AudioManager
             if (panel.isOpen) {
@@ -648,9 +746,7 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
                 KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { e.prev(); return true }
             }
         }
-        val r = super.dispatchKeyEvent(ev)
-        if (ev.action == KeyEvent.ACTION_DOWN && (ev.keyCode == KeyEvent.KEYCODE_VOLUME_UP || ev.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) handler.post { showSlider(true) }
-        return r
+        return super.dispatchKeyEvent(ev)
     }
 
     override fun onBackPressed() { if (panel.isOpen) panel.hide() else finish() }
