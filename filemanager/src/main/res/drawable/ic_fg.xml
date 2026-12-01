@@ -3,8 +3,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- everything is kept inside the round-icon safe zone, so a circle mask (Pixel and others) does not cut the picture -->
+    <group android:scaleX="0.73" android:scaleY="0.73" android:pivotX="54" android:pivotY="54">
     <!-- back tab -->
-    <path android:pathData="M22,36 L22,30 Q22,26 26,26 L42,26 Q45,26 47,28.5 L52,34 L52,36 Z">
+    <path android:pathData="M22,40 L22,30 Q22,26 26,26 L42,26 Q45,26 47,28.5 L55,38 L55,40 Z">
         <aapt:attr name="android:fillColor">
             <gradient android:startX="0" android:startY="26" android:endX="0" android:endY="36" android:type="linear">
                 <item android:offset="0" android:color="#FFE8A200"/>
@@ -13,9 +15,9 @@
         </aapt:attr>
     </path>
     <!-- body -->
-    <path android:pathData="M22,38 Q22,34 26,34 L50,34 L55,38 L84,38 Q88,38 88,42 L88,76 Q88,80 84,80 L26,80 Q22,80 22,76 Z">
+    <path android:pathData="M22,42 Q22,38 26,38 L84,38 Q88,38 88,42 L88,76 Q88,80 84,80 L26,80 Q22,80 22,76 Z">
         <aapt:attr name="android:fillColor">
-            <gradient android:startX="0" android:startY="34" android:endX="0" android:endY="80" android:type="linear">
+            <gradient android:startX="0" android:startY="38" android:endX="0" android:endY="80" android:type="linear">
                 <item android:offset="0" android:color="#FFFFD970"/>
                 <item android:offset="1" android:color="#FFFFC22A"/>
             </gradient>
@@ -31,4 +33,5 @@
         </aapt:attr>
     </path>
     <path android:fillColor="#40FFFFFF" android:pathData="M41,53 L69,53 Q74,53 74,58 L74,60 L36,60 L36,58 Q36,53 41,53 Z"/>
+    </group>
 </vector>
