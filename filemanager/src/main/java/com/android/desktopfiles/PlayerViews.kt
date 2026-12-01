@@ -320,3 +320,45 @@ class PlayerPanel(private val c: Context, private val host: FrameLayout, private
         overlay = ov
     }
 }
+
+/**
+ * The loading circle: a ring that is bright (a little see-through) at its head and fades away behind it, turning round and round.
+ * It runs its own animation, so it turns whatever the system's animation settings are, and it only runs while it is shown.
+ */
+class LoadingSpinner(c: Context) : View(c) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val box = RectF()
+    private var angle = 0f
+    private var anim: android.animation.ValueAnimator? = null
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        val sw = min(w, h) * 0.10f
+        paint.strokeWidth = sw
+        val m = sw / 2f + 1f
+        box.set(m, m, w - m, h - m)
+        // the sweep runs from clear (tail) to a see-through white (head) once round the ring
+        val head = Color.argb(185, 255, 255, 255)
+        paint.shader = android.graphics.SweepGradient(w / 2f, h / 2f, intArrayOf(Color.argb(0, 255, 255, 255), Color.argb(0, 255, 255, 255), head), floatArrayOf(0f, 0.12f, 1f))
+    }
+
+    override fun onDraw(c: Canvas) {
+        c.save(); c.rotate(angle, width / 2f, height / 2f)
+        c.drawArc(box, -2f, 358f, false, paint)
+        c.restore()
+    }
+
+    private fun run() {
+        if (anim != null || !isShown) return
+        anim = android.animation.ValueAnimator.ofFloat(0f, 360f).also {
+            it.duration = 900; it.repeatCount = android.animation.ValueAnimator.INFINITE; it.interpolator = android.view.animation.LinearInterpolator()
+            it.addUpdateListener { v -> angle = v.animatedValue as Float; invalidate() }
+            it.start()
+        }
+    }
+    private fun halt() { anim?.cancel(); anim = null }
+
+    override fun onVisibilityChanged(changed: View, vis: Int) { super.onVisibilityChanged(changed, vis); if (vis == VISIBLE) run() else halt() }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); run() }
+    override fun onDetachedFromWindow() { halt(); super.onDetachedFromWindow() }
+    override fun onWindowVisibilityChanged(vis: Int) { super.onWindowVisibilityChanged(vis); if (vis == VISIBLE) run() else halt() }
+}

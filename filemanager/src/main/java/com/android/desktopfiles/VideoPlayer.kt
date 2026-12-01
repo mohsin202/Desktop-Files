@@ -75,7 +75,7 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
     private lateinit var nextBtn: ImageView
     private lateinit var peek: FrameLayout
     private lateinit var peekImg: ImageView
-    private lateinit var peekSpin: android.widget.ProgressBar
+    private lateinit var peekSpin: LoadingSpinner
     private var peekIdx = -1; private var peekDir = 0; private var peekHold = false
     private lateinit var headBtn: ImageView
     private lateinit var rotBtn: ImageView
@@ -96,7 +96,7 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
     private var pageDrag = false
     private var pageBusy = false
     private var pageAnim: android.animation.ValueAnimator? = null
-    private lateinit var spin: android.widget.ProgressBar
+    private lateinit var spin: LoadingSpinner
     private var volAcc = 0f
     private var lastSave = 0L
     private var tickRunning = false
@@ -227,8 +227,7 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
         peekImg = ImageView(this); peekImg.scaleType = ImageView.ScaleType.FIT_CENTER
         peek.addView(peekImg, FrameLayout.LayoutParams(MATCH, MATCH))
         // until its picture is ready the neighbour shows the same loading circle as a video that is opening
-        peekSpin = android.widget.ProgressBar(this); peekSpin.isIndeterminate = true; peekSpin.visibility = View.GONE
-        peekSpin.indeterminateTintList = android.content.res.ColorStateList.valueOf(0xFFDDDDDD.toInt())
+        peekSpin = LoadingSpinner(this); peekSpin.visibility = View.GONE
         peek.addView(peekSpin, FrameLayout.LayoutParams(dp(40), dp(40)).also { it.gravity = Gravity.CENTER })
         root.addView(peek, FrameLayout.LayoutParams(MATCH, MATCH))
 
@@ -237,8 +236,7 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
         root.addView(subView, FrameLayout.LayoutParams(MATCH, WRAP).also { it.gravity = Gravity.BOTTOM })
         padded.add(subView)
 
-        spin = android.widget.ProgressBar(this); spin.isIndeterminate = true; spin.visibility = View.GONE
-        spin.indeterminateTintList = android.content.res.ColorStateList.valueOf(0xFFDDDDDD.toInt())
+        spin = LoadingSpinner(this); spin.visibility = View.GONE
         root.addView(spin, FrameLayout.LayoutParams(dp(40), dp(40)).also { it.gravity = Gravity.CENTER })
 
         catcher = View(this); root.addView(catcher, FrameLayout.LayoutParams(MATCH, MATCH)); setupGestures()
