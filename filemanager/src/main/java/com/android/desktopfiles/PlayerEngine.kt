@@ -85,6 +85,7 @@ object PlayerEngine {
         fun onVideoSize(w: Int, h: Int) {}
         fun onError(msg: String) {}
         fun onList() {}
+        fun onFirstFrame() {}
     }
 
     val items = ArrayList<PlayItem>()
@@ -153,6 +154,7 @@ object PlayerEngine {
                 durations[it.key] = dur.toLong()
                 each { onPrepared() }; each { onState() }
             }
+            m.setOnInfoListener { _, what, _ -> if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) each { onFirstFrame() }; false }
             m.setOnCompletionListener { done() }
             m.setOnErrorListener { _, _, _ -> each { onError("This format or file could not be played") }; true }
             m.prepareAsync()

@@ -458,11 +458,12 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
     }
     override fun onPrepared() {
         seek.max = e.duration; refreshAll()
-        if (peekHold) { handler.removeCallbacks(releasePeek); handler.postDelayed(releasePeek, 140) }
         prefetchNeighbours()
     }
     override fun onState() { if (e.items.isEmpty()) { finish(); return }; refreshAll() }
     override fun onVideoSize(w: Int, h: Int) { aspect.setVideoSize(w, h); refreshAll() }
+    /** The new video has drawn its first picture: let the neighbour's picture fade away into it instead of cutting. */
+    override fun onFirstFrame() { if (peekHold) { handler.removeCallbacks(releasePeek); handler.postDelayed(releasePeek, 60) } }
     override fun onError(msg: String) { toast(msg); if (peekHold) hidePeek() }
     override fun onList() { if (e.items.isEmpty()) finish() }
 
@@ -575,7 +576,8 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
         val idx = e.peekIndex(goNext)
         if (idx < 0) { hidePeek(); return }
         if (peek.visibility == View.VISIBLE && peekIdx == idx && peekDir == dir) return
-        handler.removeCallbacks(releasePeek)
+        handler.removeCallbacks(releasePeek); peek.animate().cancel(); peek.alpha = 1f
+        peekImg.scaleType = when (aspect.mode) { AspectBox.Mode.STRETCH -> ImageView.ScaleType.FIT_XY; AspectBox.Mode.CROP -> ImageView.ScaleType.CENTER_CROP; else -> ImageView.ScaleType.FIT_CENTER }
         peekIdx = idx; peekDir = dir; peekHold = false
         peek.visibility = View.VISIBLE; peek.translationX = pageX - dir * root.width
         val it = e.items[idx]
@@ -584,7 +586,7 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
         if (bmp == null) loadFrame(idx) { b -> if (peekIdx == idx && b != null) { peekImg.setImageBitmap(b); peekSpin.visibility = View.GONE } }
     }
 
-    private fun hidePeek() { peek.visibility = View.GONE; peekIdx = -1; peekHold = false; peekImg.setImageDrawable(null) }
+    private fun hidePeek() { peek.animate().cancel(); peek.alpha = 1f; peek.visibility = View.GONE; peekIdx = -1; peekHold = false; peekImg.setImageDrawable(null) }
 
     /** The first picture of a video, read in the background and kept for a few videos. */
     private fun loadFrame(idx: Int, then: (android.graphics.Bitmap?) -> Unit) {
@@ -596,7 +598,7 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
                 val r = android.media.MediaMetadataRetriever()
                 if (it.path != null) r.setDataSource(it.path) else r.setDataSource(this, it.uri)
                 val at = (Store.str(this, "pos:" + it.key, "0").toLongOrNull() ?: 0L) * 1000
-                b = r.getFrameAtTime(at, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                b = r.getFrameAtTime(at, android.media.MediaMetadataRetriever.OPTION_CLOSEST)
                 r.release()
                 if (b != null && b.width > 720) b = android.graphics.Bitmap.createScaledBitmap(b, 720, (b.height * 720L / b.width).toInt().coerceAtLeast(1), true)
             } catch (_: Throwable) {}
@@ -651,7 +653,9 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
         }
     }
 
-    private val releasePeek = Runnable { hidePeek() }
+    private val releasePeek = Runnable {
+        if (peekHold && peek.visibility == View.VISIBLE) peek.animate().alpha(0f).setDuration(220).withEndAction { hidePeek() }.start() else hidePeek()
+    }
 
     private fun seekTap(side: Int, now: Long) {
         armedSide = side; armedUntil = now + 700; armedTotal += 10
