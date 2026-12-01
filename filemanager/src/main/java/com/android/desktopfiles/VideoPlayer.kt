@@ -77,7 +77,6 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
     private lateinit var peekImg: ImageView
     private lateinit var peekSpin: android.widget.ProgressBar
     private var peekIdx = -1; private var peekDir = 0; private var peekHold = false
-    private val peekCache = LinkedHashMap<String, android.graphics.Bitmap>()
     private lateinit var headBtn: ImageView
     private lateinit var rotBtn: ImageView
     private lateinit var speedBtn: TextView
@@ -458,7 +457,6 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
     }
     override fun onPrepared() {
         seek.max = e.duration; refreshAll()
-        prefetchNeighbours()
     }
     override fun onState() { if (e.items.isEmpty()) { finish(); return }; refreshAll() }
     override fun onVideoSize(w: Int, h: Int) { aspect.setVideoSize(w, h); refreshAll() }
@@ -580,39 +578,10 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
         peekImg.scaleType = when (aspect.mode) { AspectBox.Mode.STRETCH -> ImageView.ScaleType.FIT_XY; AspectBox.Mode.CROP -> ImageView.ScaleType.CENTER_CROP; else -> ImageView.ScaleType.FIT_CENTER }
         peekIdx = idx; peekDir = dir; peekHold = false
         peek.visibility = View.VISIBLE; peek.translationX = pageX - dir * root.width
-        val it = e.items[idx]
-        val bmp = peekCache[it.key]
-        peekImg.setImageBitmap(bmp); peekSpin.visibility = if (bmp == null) View.VISIBLE else View.GONE
-        if (bmp == null) loadFrame(idx) { b -> if (peekIdx == idx && b != null) { peekImg.setImageBitmap(b); peekSpin.visibility = View.GONE } }
+        peekImg.setImageDrawable(null); peekSpin.visibility = View.VISIBLE      // no picture: black with the loading circle, as when a video opens
     }
 
     private fun hidePeek() { peek.animate().cancel(); peek.alpha = 1f; peek.visibility = View.GONE; peekIdx = -1; peekHold = false; peekImg.setImageDrawable(null) }
-
-    /** The first picture of a video, read in the background and kept for a few videos. */
-    private fun loadFrame(idx: Int, then: (android.graphics.Bitmap?) -> Unit) {
-        val it = e.items.getOrNull(idx) ?: return
-        peekCache[it.key]?.let { then(it); return }
-        Thread {
-            var b: android.graphics.Bitmap? = null
-            try {
-                val r = android.media.MediaMetadataRetriever()
-                if (it.path != null) r.setDataSource(it.path) else r.setDataSource(this, it.uri)
-                val at = (Store.str(this, "pos:" + it.key, "0").toLongOrNull() ?: 0L) * 1000
-                b = r.getFrameAtTime(at, android.media.MediaMetadataRetriever.OPTION_CLOSEST)
-                r.release()
-                if (b != null && b.width > 720) b = android.graphics.Bitmap.createScaledBitmap(b, 720, (b.height * 720L / b.width).toInt().coerceAtLeast(1), true)
-            } catch (_: Throwable) {}
-            handler.post {
-                if (b != null) { peekCache[it.key] = b; while (peekCache.size > 6) peekCache.remove(peekCache.keys.first()) }
-                then(b)
-            }
-        }.start()
-    }
-
-    /** Get the neighbours' pictures ready before the finger is down, so the page that slides in is never empty. */
-    private fun prefetchNeighbours() {
-        for (n in booleanArrayOf(true, false)) { val i = e.peekIndex(n); if (i >= 0 && e.items.getOrNull(i)?.key !in peekCache) loadFrame(i) {} }
-    }
 
     private fun setAutoplay(on: Boolean) {
         e.autoplay = on
@@ -654,7 +623,7 @@ class VideoPlayerActivity : Activity(), SurfaceHolder.Callback, PlayerEngine.Lis
     }
 
     private val releasePeek = Runnable {
-        if (peekHold && peek.visibility == View.VISIBLE) peek.animate().alpha(0f).setDuration(220).withEndAction { hidePeek() }.start() else hidePeek()
+        if (peekHold && peek.visibility == View.VISIBLE) peek.animate().alpha(0f).setDuration(120).withEndAction { hidePeek() }.start() else hidePeek()
     }
 
     private fun seekTap(side: Int, now: Long) {
